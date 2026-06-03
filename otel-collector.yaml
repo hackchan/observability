@@ -1,0 +1,158 @@
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+      http:
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_percentage: 75
+    spike_limit_percentage: 15
+
+  batch:
+    timeout: 10s
+
+  attributes:
+    actions:
+        # - key: service.name
+        #   value: "${SERVICE_NAME}"
+        #   action: upsert
+        # - key: service.version
+        #   value: "${SERVICE_VERSION}"
+        #   action: upsert
+      - key: deployment.environment.name
+        value: "${NODE_ENV}"
+        action: upsert
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+  loki:
+    endpoint: http://loki:3100/loki/api/v1/push
+
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    namespace: api
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes, batch]
+      exporters: [otlp/tempo]
+
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes, batch]
+      exporters: [loki]
+
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes, batch]
+      exporters: [prometheus]
+
+# extensions:
+
+#   health_check:
+#     endpoint: "0.0.0.0:13133"
+
+#   pprof:
+#     endpoint: "0.0.0.0:1777"
+
+# receivers:
+
+#   otlp:
+#     protocols:
+#       grpc:
+#       http:
+
+# processors:
+
+#   memory_limiter:
+#     check_interval: 5s
+#     limit_percentage: 80
+#     spike_limit_percentage: 25
+
+#   batch:
+#     send_batch_size: 1000
+#     timeout: 10s
+
+#   attributes:
+#     actions:
+#       - key: deployment.environment
+#         value: "${NODE_ENV}"
+#         action: upsert
+#       - key: service.version
+#         value: "${SERVICE_VERSION}"
+#         action: upsert
+
+# exporters:
+
+#   otlp/tempo:
+#     endpoint: tempo:4317
+#     tls:
+#       insecure: true
+
+#     retry_on_failure:
+#       enabled: true
+#       initial_interval: 5s
+#       max_interval: 30s
+#       max_elapsed_time: 300s
+
+#     sending_queue:
+#       enabled: true
+#       queue_size: 1000
+#       num_consumers: 10
+
+#   loki:
+#     endpoint: http://loki:3100/loki/api/v1/push
+
+#     retry_on_failure:
+#       enabled: true
+#       initial_interval: 5s
+#       max_interval: 30s
+
+#     sending_queue:
+#       enabled: true
+#       queue_size: 500
+
+#   prometheus:
+#     endpoint: "0.0.0.0:8889"
+
+#     resource_to_telemetry_conversion:
+#       enabled: true
+
+
+# service:
+
+#   extensions: [health_check, pprof]
+
+#   telemetry:
+#     logs:
+#       level: info
+
+#   pipelines:
+
+#     traces:
+#       receivers: [otlp]
+#       processors: [memory_limiter, attributes, batch]
+#       exporters: [otlp/tempo]
+
+#     logs:
+#       receivers: [otlp]
+#       processors: [memory_limiter, attributes, batch]
+#       exporters: [loki]
+
+#     metrics:
+#       receivers: [otlp]
+#       processors: [memory_limiter, attributes, batch]
+#       exporters: [prometheus]

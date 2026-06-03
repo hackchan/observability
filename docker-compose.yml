@@ -1,0 +1,286 @@
+
+version: "3.9"
+
+services:
+
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: prometheus
+    restart: unless-stopped
+    ports: ["9090:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    networks: [observability]
+
+  
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+    entrypoint: ["/etc/alertmanager/docker-entrypoint.sh"]
+    networks: [observability]
+
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: grafana
+    ports: ["3000:3000"]
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      # - GF_SECURITY_ADMIN_USER=admin
+      # - GF_SERVER_ROOT_URL=https://grafana.tu-dominio.gov
+      # - GF_SECURITY_COOKIE_SECURE=true
+      # - GF_SECURITY_COOKIE_SAMESITE=strict
+
+      
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    networks: [observability]
+
+  loki:
+    image: grafana/loki:2.9.6
+    container_name: loki
+    ports: ["3100:3100"]
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    volumes:
+      - ./loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    networks: [observability]
+
+  tempo:
+    image: grafana/tempo:2.5.0
+    container_name: tempo
+    ports: ["3200:3200", "4317"]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - ./tempo-data:/tmp/tempo
+    networks: [observability]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.95.0
+    container_name: otel-collector
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+      - "13133:13133"
+    environment:
+      - SERVICE_NAME=${SERVICE_NAME}
+      - SERVICE_VERSION=${SERVICE_VERSION}
+      - NODE_ENV=${NODE_ENV}
+    volumes:
+      - ./otel-collector.yaml:/etc/otel-collector.yaml:ro
+    command: ["--config=/etc/otel-collector.yaml"]
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    networks: [observability]
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  tempo-data:
+
+networks:
+  observability:
+    driver: bridge
+
+
+
+# services:
+
+#   prometheus:
+#     image: prom/prometheus:v2.51.2
+#     container_name: prometheus
+#     restart: unless-stopped
+
+#     ports:
+#       - "9091:9090"
+
+#     volumes:
+#       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+#       - ./alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+#       - prometheus-data:/prometheus
+
+#     # ✅ Formato Array
+#     command: [
+#       "--config.file=/etc/prometheus/prometheus.yml",
+#       "--storage.tsdb.path=/prometheus",
+#       "--storage.tsdb.retention.time=15d",
+#       "--storage.tsdb.retention.size=10GB",
+#       "--storage.tsdb.wal-compression"
+#     ]
+
+#     mem_limit: 2g
+#     cpus: 1
+
+#     networks:
+#       - observability
+
+#     healthcheck:
+#       test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+
+
+#   grafana:
+#     image: grafana/grafana:11.0.0
+#     container_name: grafana
+#     restart: unless-stopped
+
+#     ports:
+#       - "3002:3000"
+
+#     environment:
+#       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+#       - GF_USERS_ALLOW_SIGN_UP=false
+#       - GF_AUTH_ANONYMOUS_ENABLED=false
+
+#     volumes:
+#       - grafana-data:/var/lib/grafana
+#       - ./grafana/provisioning:/etc/grafana/provisioning
+#       - ./grafana/dashboards:/var/lib/grafana/dashboards
+
+#     depends_on:
+#       prometheus:
+#         condition: service_healthy
+#       loki:
+#         condition: service_healthy
+#       tempo:
+#         condition: service_healthy
+
+#     mem_limit: 512m
+#     cpus: 0.5
+
+#     networks:
+#       - observability
+
+
+#   loki:
+#     image: grafana/loki:2.9.6
+#     container_name: loki
+#     restart: unless-stopped
+
+#     ports:
+#       - "3100:3100"
+
+#     # ✅ Formato Array + Config file explícito
+#     command: ["-config.file=/etc/loki/loki-config.yaml", "-config.expand-env=true"]
+
+#     volumes:
+#       - ./loki-config.yaml:/etc/loki/loki-config.yaml:ro
+#       - loki-data:/loki
+
+#     mem_limit: 1g
+#     cpus: 0.5
+
+#     networks:
+#       - observability
+
+#     healthcheck:
+#       test: ["CMD", "wget", "--spider", "-q", "http://localhost:3100/ready"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 60s  # ⏳ Tiempo crítico para init de filesystem
+
+
+#   tempo:
+#     image: grafana/tempo:2.5.0
+#     container_name: tempo
+#     restart: unless-stopped
+#     user: "10001:10001"  # 🔑 Identidad del proceso dentro del contenedor
+
+#     ports:
+#       - "3200:3200"
+
+#     command: ["-config.file=/etc/tempo.yaml"]
+
+#     volumes:
+#       - ./tempo.yaml:/etc/tempo.yaml:ro
+#       # ✅ FIX CRÍTICO: Bind mount en lugar de volumen nombrado para evitar 'permission denied'
+#       - ./tempo-data:/tmp/tempo
+
+#     mem_limit: 1g
+#     cpus: 0.5
+
+#     networks:
+#       - observability
+
+#     healthcheck:
+#       test: ["CMD", "wget", "--spider", "-q", "http://localhost:3200/ready"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 60s  # ⏳ Tiempo crítico para init de storage
+
+
+#   otel-collector:
+#     image: otel/opentelemetry-collector-contrib:0.95.0
+#     container_name: otel-collector
+#     restart: unless-stopped
+
+#     ports:
+#       - "4317:4317"
+#       - "4318:4318"
+#       - "8889:8889"
+#       - "13133:13133"
+
+#     volumes:
+#       - ./otel-collector.yaml:/etc/otel-collector.yaml:ro
+
+#     command: ["--config=/etc/otel-collector.yaml"]
+
+#     depends_on:
+#       loki:
+#         condition: service_healthy
+#       tempo:
+#         condition: service_healthy
+#       prometheus:
+#         condition: service_healthy
+
+#     mem_limit: 512m
+#     cpus: 0.5
+
+#     networks:
+#       - observability
+
+#     healthcheck:
+#       test: ["CMD", "wget", "--spider", "-q", "http://localhost:13133/"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+
+
+# volumes:
+#   prometheus-data:
+#   grafana-data:
+#   loki-data:
+#   # Eliminamos tempo-data porque ahora usamos bind mount ./tempo-data
+
+
+# networks:
+#   observability:
+#     driver: bridge

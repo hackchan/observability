@@ -1,0 +1,49 @@
+{
+  "title": "PostgreSQL Pool – Overview",
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 2,
+  "refresh": "10s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Active connections",
+      "targets": [{"expr": "api_db_pool_active_connections", "legendFormat": "active"}],
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Idle connections",
+      "targets": [{"expr": "api_db_pool_idle_connections", "legendFormat": "idle"}],
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Connection limit",
+      "targets": [{"expr": "api_db_pool_connection_limit", "legendFormat": "limit"}],
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Queued requests",
+      "targets": [{"expr": "api_db_pool_queued_requests", "legendFormat": "queued"}],
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Pool utilization (%)",
+      "targets": [{"expr": "100 * (api_db_pool_active_connections / api_db_pool_connection_limit)", "legendFormat": "utilization %"}],
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Connection acquire wait time (ms)",
+      "targets": [
+        {"expr": "histogram_quantile(0.50, sum(rate(api_db_pool_acquire_wait_ms_milliseconds_bucket[5m])) by (le))", "legendFormat": "p50"},
+        {"expr": "histogram_quantile(0.90, sum(rate(api_db_pool_acquire_wait_ms_milliseconds_bucket[5m])) by (le))", "legendFormat": "p90"},
+        {"expr": "histogram_quantile(0.99, sum(rate(api_db_pool_acquire_wait_ms_milliseconds_bucket[5m])) by (le))", "legendFormat": "p99"}
+      ],
+      "gridPos": {"x": 0, "y": 16, "w": 24, "h": 8}
+    }
+  ]
+}

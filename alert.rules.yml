@@ -1,0 +1,403 @@
+groups:
+  # =====================================================
+  # ALERTAS API RUNTIME
+  # =====================================================
+  - name: api-runtime-alerts
+    rules:
+    # -------------------------------------------------
+    # 🚨 API – ERRORES HTTP 5xx
+    # -------------------------------------------------
+    - alert: ApiHighErrorRate
+      expr: |
+        (
+          sum(rate(api_http_server_duration_milliseconds_count{http_status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(api_http_server_duration_milliseconds_count[5m])), 1)
+        ) > 0.05
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Alta tasa de errores HTTP 5xx"
+        description: "Más del 5% de las requests terminan en 5xx durante al menos 2 minutos"
+        runbook: "runbooks/ApiHighErrorRate.md"
+    # -------------------------------------------------
+    # ⏱️ API – LATENCIA ALTA (P95)
+    # -------------------------------------------------
+    - alert: ApiHighLatencyP95
+      expr: |
+        histogram_quantile(
+          0.95,
+          sum by (le) (rate(api_http_server_duration_milliseconds_bucket[5m]))
+        ) > 1000
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Latencia P95 alta"
+        description: "P95 > 1s durante 5 minutos"
+        runbook: "runbooks/ApiHighLatencyP95.md"
+    # -------------------------------------------------
+    # 🧠 NODE.JS – EVENT LOOP SATURADO
+    # -------------------------------------------------
+    - alert: NodeEventLoopSaturation
+      expr: |
+        avg(api_nodejs_eventloop_utilization_ratio) > 0.9
+      for: 1m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Event Loop saturado"
+        description: "Utilización del Event Loop > 90% durante 1 minuto"
+        runbook: "runbooks/NodeEventLoopSaturation.md"
+    # -------------------------------------------------
+    # 🧠 NODE.JS – EVENT LOOP BLOQUEADO
+    # -------------------------------------------------
+    - alert: NodeEventLoopBlocked
+      expr: |
+        max(api_nodejs_eventloop_delay_p99_seconds) > 0.2
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Event Loop bloqueado"
+        description: "Delay P99 del Event Loop > 200 ms durante 2 minutos"
+        runbook: "runbooks/NodeEventLoopBlocked.md"
+    # -------------------------------------------------
+    # 💾 NODE.JS – MEMORIA OLD SPACE ALTA
+    # -------------------------------------------------
+    - alert: NodeOldSpaceHighUsage
+      expr: |
+        (
+          api_v8js_memory_heap_used_bytes{v8js_heap_space_name="old_space"}
+          /
+          api_v8js_memory_heap_limit_bytes{v8js_heap_space_name="old_space"}
+        ) > 0.90
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Uso elevado de memoria Old Space"
+        description: "Old Space > 90% durante 10 minutos (posible fuga de memoria)"
+        runbook: "runbooks/NodeOldSpaceHighUsage.md"
+    # -------------------------------------------------
+    # 🧹 NODE.JS – GC MAJOR EXCESIVO
+    # -------------------------------------------------
+    - alert: NodeMajorGCPressure
+      expr: |
+        rate(api_v8js_gc_duration_seconds_sum{v8js_gc_type="major"}[5m]) > 0.2
+      for: 3m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Presión alta de GC Major"
+        description: "GC Major consume > 0.2 s por segundo"
+        runbook: "runbooks/NodeMajorGCPressure.md"
+    # -------------------------------------------------
+    # 🔌 OTEL COLLECTOR CAÍDO
+    # -------------------------------------------------
+    - alert: OtelCollectorDown
+      expr: |
+        up{job="otel-collector"} == 0
+      for: 1m
+      labels:
+        severity: critical
+      annotations:
+        summary: "OpenTelemetry Collector caído"
+        description: "Prometheus no puede scrapear el OTEL Collector"
+        runbook: "runbooks/OtelCollectorDown.md"
+  # =====================================================
+  # ALERTAS DB POOL (PostgreSQL)
+  # =====================================================
+  - name: db-pool-alerts
+    rules:
+    # -------------------------------------------------
+    # ℹ️ DB POOL – REQUESTS EN COLA
+    # -------------------------------------------------
+    - alert: PostgresPoolQueuePresent
+      expr: |
+        max_over_time(api_db_pool_queued_requests[5m]) > 0
+      for: 10m
+      labels:
+        severity: info
+        component: db
+      annotations:
+        summary: "DB pool con peticiones en cola"
+        description: "Hay peticiones esperando conexión a PostgreSQL"
+        runbook: "runbooks/PostgresPoolQueue.md"
+    # -------------------------------------------------
+    # 🔌 DB POOL – UTILIZACIÓN ALTA
+    # -------------------------------------------------
+    - alert: PostgresPoolHighUtilization
+      expr: |
+        (
+          max_over_time(api_db_pool_active_connections[5m])
+          /
+          max_over_time(api_db_pool_connection_limit[5m])
+        ) > 0.9
+      for: 10m
+      labels:
+        severity: warning
+        component: db
+      annotations:
+        summary: "DB pool cerca del límite (>90%)"
+        description: "El pool PostgreSQL está usando más del 90% de sus conexiones"
+        runbook: "runbooks/PostgresPoolHighUtilization.md"
+    # -------------------------------------------------
+    # ⏳ DB POOL – ACQUIRE WAIT ALTO (P95)
+    # -------------------------------------------------
+    - alert: PostgresPoolAcquireWaitHighP95
+      expr: |
+        histogram_quantile(
+          0.95,
+          sum by (le) (rate(api_db_pool_acquire_wait_ms_milliseconds_bucket[5m]))
+        ) > 500
+      for: 5m
+      labels:
+        severity: warning
+        component: db
+      annotations:
+        summary: "DB pool con espera alta para adquirir conexión (P95)"
+        description: "El P95 del tiempo de espera supera los 500 ms durante 5 minutos"
+        runbook: "runbooks/PostgresPoolAcquireWait.md"
+    # -------------------------------------------------
+    # 🚨 DB POOL – ACQUIRE WAIT CRÍTICO (P95)
+    # -------------------------------------------------
+    - alert: PostgresPoolAcquireWaitCriticalP95
+      expr: |
+        histogram_quantile(
+          0.95,
+          sum by (le) (rate(api_db_pool_acquire_wait_ms_milliseconds_bucket[5m]))
+        ) > 2000
+      for: 3m
+      labels:
+        severity: critical
+        component: db
+      annotations:
+        summary: "DB pool crítico: acquire wait P95 > 2s"
+        description: "El P95 del tiempo de espera supera los 2 segundos de forma sostenida"
+        runbook: "runbooks/PostgresPoolAcquireWait.md"
+  # =====================================================
+  # ALERTAS REDIS (CORREGIDAS)
+  # =====================================================
+  - name: redis-alerts
+    rules:
+    # -------------------------------------------------
+    # 💾 REDIS – MEMORIA ALTA
+    # -------------------------------------------------
+    - alert: RedisMemoryHigh
+      expr: |
+        (
+          redis_memory_used_bytes
+          /
+          redis_memory_max_bytes
+        ) > 0.90
+      for: 5m
+      labels:
+        severity: warning
+        component: redis
+      annotations:
+        summary: "Redis memoria > 90%"
+        description: "Redis está usando más del 90% de su memoria maxima"
+        runbook: "runbooks/RedisMemoryHigh.md"
+    # -------------------------------------------------
+    # 💾 REDIS – MEMORIA CRÍTICA
+    # -------------------------------------------------
+    - alert: RedisMemoryCritical
+      expr: |
+        (
+          redis_memory_used_bytes
+          /
+          redis_memory_max_bytes
+        ) > 0.95
+      for: 2m
+      labels:
+        severity: critical
+        component: redis
+      annotations:
+        summary: "Redis memoria crítica > 95%"
+        description: "Redis está usando más del 95% - riesgo de OOM"
+        runbook: "runbooks/RedisMemoryCritical.md"
+    # -------------------------------------------------
+    # 📉 REDIS – HIT RATE BAJO
+    # -------------------------------------------------
+    - alert: RedisLowHitRate
+      expr: |
+        (
+          rate(redis_keyspace_hits_total[5m])
+          /
+          clamp_min(
+            rate(redis_keyspace_hits_total[5m]) + rate(redis_keyspace_misses_total[5m]),
+            1
+          )
+        ) < 0.70
+      for: 10m
+      labels:
+        severity: warning
+        component: redis
+      annotations:
+        summary: "Redis hit rate bajo < 70%"
+        description: "El cache no está siendo efectivo - muchos misses"
+        runbook: "runbooks/RedisLowHitRate.md"
+    # -------------------------------------------------
+    # 🔌 REDIS – CLIENTES BLOQUEADOS
+    # -------------------------------------------------
+    - alert: RedisBlockedClients
+      expr: |
+        redis_blocked_clients > 0
+      for: 5m
+      labels:
+        severity: warning
+        component: redis
+      annotations:
+        summary: "Redis tiene clientes bloqueados"
+        description: "Hay clientes esperando por keys bloqueadas (BLPOP, etc)"
+        runbook: "runbooks/RedisBlockedClients.md"
+    # -------------------------------------------------
+    # ⏱️ REDIS – COMANDOS LENTOS
+    # -------------------------------------------------
+    - alert: RedisHighCommandLatency
+      expr: |
+        sum(rate(redis_commands_duration_seconds_total[5m])) > 0.05
+      for: 5m
+      labels:
+        severity: warning
+        component: redis
+      annotations:
+        summary: "Redis con comandos lentos"
+        description: "La suma de duración de comandos > 50ms por segundo"
+        runbook: "runbooks/RedisHighLatency.md"
+    # -------------------------------------------------
+    # 🔴 REDIS – EXPORTER CAÍDO
+    # -------------------------------------------------
+    - alert: RedisExporterDown
+      expr: |
+        up{job="redis-exporter"} == 0
+      for: 1m
+      labels:
+        severity: critical
+        component: redis
+      annotations:
+        summary: "Redis exporter caído"
+        description: "Prometheus no puede scrapear métricas de Redis"
+        runbook: "runbooks/RedisExporterDown.md"
+  # =====================================================
+  # ALERTAS SLO – BURN RATE
+  # =====================================================
+  - name: slo-burn-rate-alerts
+    rules:
+    # -------------------------------------------------
+    # 🔔 SLO DISPONIBILIDAD – FAST BURN (99.9%)
+    # -------------------------------------------------
+    - alert: SLOAvailabilityFastBurn
+      expr: |
+        (
+          sum(increase(api_http_server_duration_milliseconds_count{http_status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(increase(api_http_server_duration_milliseconds_count[5m])), 1)
+        ) / 0.001 > 14.4
+        and
+        (
+          sum(increase(api_http_server_duration_milliseconds_count{http_status_code=~"5.."}[1h]))
+          /
+          clamp_min(sum(increase(api_http_server_duration_milliseconds_count[1h])), 1)
+        ) / 0.001 > 14.4
+      for: 5m
+      labels:
+        severity: critical
+        slo: availability
+        slo_target: "99.9"
+      annotations:
+        summary: "SLO Disponibilidad – burn-rate crítico"
+        description: "El error budget de disponibilidad se consume demasiado rápido"
+    # -------------------------------------------------
+    # 🔔 SLO DISPONIBILIDAD – SLOW BURN
+    # -------------------------------------------------
+    - alert: SLOAvailabilitySlowBurn
+      expr: |
+        (
+          sum(increase(api_http_server_duration_milliseconds_count{http_status_code=~"5.."}[30m]))
+          /
+          clamp_min(sum(increase(api_http_server_duration_milliseconds_count[30m])), 1)
+        ) / 0.001 > 6
+        and
+        (
+          sum(increase(api_http_server_duration_milliseconds_count{http_status_code=~"5.."}[6h]))
+          /
+          clamp_min(sum(increase(api_http_server_duration_milliseconds_count[6h])), 1)
+        ) / 0.001 > 6
+      for: 30m
+      labels:
+        severity: warning
+        slo: availability
+        slo_target: "99.9"
+      annotations:
+        summary: "SLO Disponibilidad – burn-rate lento"
+        description: "Degradación sostenida de disponibilidad"
+    # -------------------------------------------------
+    # 🔔 SLO LATENCIA – FAST BURN (95% < 1s)
+    # -------------------------------------------------
+    - alert: SLOLatencyFastBurn
+      expr: |
+        (
+          1 -
+          (
+            sum(increase(api_http_server_duration_milliseconds_bucket{le="1000"}[5m]))
+            /
+            clamp_min(sum(increase(api_http_server_duration_milliseconds_count[5m])), 1)
+          )
+        ) / 0.05 > 14.4
+        and
+        (
+          1 -
+          (
+            sum(increase(api_http_server_duration_milliseconds_bucket{le="1000"}[1h]))
+            /
+            clamp_min(sum(increase(api_http_server_duration_milliseconds_count[1h])), 1)
+          )
+        ) / 0.05 > 14.4
+      for: 5m
+      labels:
+        severity: critical
+        slo: latency
+      annotations:
+        summary: "SLO Latencia – burn-rate crítico"
+        description: "El error budget de latencia se está agotando rápidamente"
+    # -------------------------------------------------
+    # 🔔 SLO LATENCIA – SLOW BURN
+    # -------------------------------------------------
+    - alert: SLOLatencySlowBurn
+      expr: |
+        (
+          1 -
+          (
+            sum(increase(api_http_server_duration_milliseconds_bucket{le="1000"}[30m]))
+            /
+            clamp_min(sum(increase(api_http_server_duration_milliseconds_count[30m])), 1)
+          )
+        ) / 0.05 > 6
+        and
+        (
+          1 -
+          (
+            sum(increase(api_http_server_duration_milliseconds_bucket{le="1000"}[6h]))
+            /
+            clamp_min(sum(increase(api_http_server_duration_milliseconds_count[6h])), 1)
+          )
+        ) / 0.05 > 6
+      for: 30m
+      labels:
+        severity: warning
+        slo: latency
+      annotations:
+        summary: "SLO Latencia – burn-rate lento"
+        description: "Degradación sostenida de latencia"
+    # ✅ PRUEBA DE NOTIFICACIÓN
+    - alert: TestEmailNotification
+      expr: vector(1)
+      for: 1s
+      labels:
+        severity: critical
+      annotations:
+        summary: "Prueba de correo"
+        description: "Esta es una prueba de notificación por correo"

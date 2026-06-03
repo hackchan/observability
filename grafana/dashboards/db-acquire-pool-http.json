@@ -1,0 +1,353 @@
+{
+  "id": null,
+  "uid": "db-acquire-pool-http",
+  "title": "DB Acquire + Pool + HTTP – API (Incident View)",
+  "tags": ["db", "pool", "acquire", "http", "postgres", "otel", "incident"],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "10s",
+  "schemaVersion": 38,
+  "version": 4,
+  "time": { "from": "now-30m", "to": "now" },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service (exported_job)",
+        "type": "query",
+        "datasource": "Prometheus",
+        "refresh": 1,
+        "query": "label_values(api_http_server_duration_milliseconds_count, exported_job)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "current": { "selected": false, "text": "api-observabilidad", "value": "api-observabilidad" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "DB Acquire (pool wait)",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 1 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Acquire P95 vs HTTP P95 (ms) – Combined",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 1, "w": 24, "h": 8 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(api_db_pool_acquire_wait_ms_milliseconds_bucket{exported_job=~\"$service\"}[5m])))",
+          "legendFormat": "DB acquire p95"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(api_http_server_duration_milliseconds_bucket{exported_job=~\"$service\"}[5m])))",
+          "legendFormat": "HTTP p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 500 },
+              { "color": "red", "value": 2000 }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "DB acquire p95" },
+            "properties": [
+              { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "HTTP p95" },
+            "properties": [
+              { "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }
+            ]
+          }
+        ]
+      },
+      "links": [
+        { "title": "Runbook: PostgresPoolAcquireWait", "url": "runbooks/PostgresPoolAcquireWait.md", "targetBlank": true }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Acquire wait P99 (ms)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 9, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(api_db_pool_acquire_wait_ms_milliseconds_bucket{exported_job=~\"$service\"}[5m])))"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0 } },
+      "links": [
+        { "title": "Runbook: PostgresPoolAcquireWait", "url": "runbooks/PostgresPoolAcquireWait.md", "targetBlank": true }
+      ]
+    },
+    {
+      "type": "heatmap",
+      "title": "Acquire wait distribution (heatmap)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 12, "y": 9, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (le) (rate(api_db_pool_acquire_wait_ms_milliseconds_bucket{exported_job=~\"$service\"}[5m]))"
+        }
+      ],
+      "options": { "calculate": false, "color": { "mode": "scheme", "scheme": "Spectral" }, "legend": { "show": true } }
+    },
+    {
+      "type": "row",
+      "title": "PostgreSQL Pool (Pgbouncer)",
+      "gridPos": { "x": 0, "y": 16, "w": 24, "h": 1 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Pool: Active",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 17, "w": 8, "h": 7 },
+      "targets": [
+        { "refId": "A", "expr": "api_db_pool_active_connections{exported_job=~\"$service\"}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Pool: Idle",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 8, "y": 17, "w": 8, "h": 7 },
+      "targets": [
+        { "refId": "A", "expr": "api_db_pool_idle_connections{exported_job=~\"$service\"}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Pool: Queued",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 16, "y": 17, "w": 8, "h": 7 },
+      "targets": [
+        { "refId": "A", "expr": "api_db_pool_queued_requests{exported_job=~\"$service\"}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Pool utilization (%)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 24, "w": 24, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (api_db_pool_active_connections{exported_job=~\"$service\"} / clamp_min(api_db_pool_connection_limit{exported_job=~\"$service\"}, 1))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 90 },
+              { "color": "red", "value": 100 }
+            ]
+          }
+        }
+      },
+      "links": [
+        { "title": "Runbook: PostgresPoolHighUtilization", "url": "runbooks/PostgresPoolHighUtilization.md", "targetBlank": true },
+        { "title": "Runbook: PostgresPoolAcquireWait", "url": "runbooks/PostgresPoolAcquireWait.md", "targetBlank": true }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "HTTP (Server)",
+      "gridPos": { "x": 0, "y": 31, "w": 24, "h": 1 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP RPS",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 32, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(api_http_server_duration_milliseconds_count{exported_job=~\"$service\"}[1m]))"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP 5xx ratio (%)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 12, "y": 32, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (sum(rate(api_http_server_duration_milliseconds_count{exported_job=~\"$service\",http_status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(api_http_server_duration_milliseconds_count{exported_job=~\"$service\"}[5m])), 1))"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 2 } }
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP latency P99 (ms)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 39, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(api_http_server_duration_milliseconds_bucket{exported_job=~\"$service\"}[5m])))"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0 } }
+    },
+    {
+      "type": "heatmap",
+      "title": "HTTP latency distribution (heatmap)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 12, "y": 39, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (le) (rate(api_http_server_duration_milliseconds_bucket{exported_job=~\"$service\"}[5m]))"
+        }
+      ],
+      "options": { "calculate": false, "color": { "mode": "scheme", "scheme": "Spectral" }, "legend": { "show": true } }
+    },
+    {
+      "type": "row",
+      "title": "Timeouts / Backpressure (Client timeouts without 5xx)",
+      "gridPos": { "x": 0, "y": 46, "w": 24, "h": 1 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Backpressure: DB queued vs HTTP completed RPS",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 47, "w": 24, "h": 8 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "api_db_pool_queued_requests{exported_job=~\"$service\"}",
+          "legendFormat": "DB queued (requests)"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(api_http_server_duration_milliseconds_count{exported_job=~\"$service\"}[30s]))",
+          "legendFormat": "HTTP completed (req/s)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "DB queued (requests)" },
+            "properties": [
+              { "id": "unit", "value": "req" },
+              { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "HTTP completed (req/s)" },
+            "properties": [
+              { "id": "unit", "value": "reqps" },
+              { "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } },
+              { "id": "custom.axisPlacement", "value": "right" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Backlog seconds (Queued / RPS) – Timeout pressure",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 55, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "api_db_pool_queued_requests{exported_job=~\"$service\"} / clamp_min(sum(rate(api_http_server_duration_milliseconds_count{exported_job=~\"$service\"}[30s])), 0.1)",
+          "legendFormat": "backlog seconds"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 5 },
+              { "color": "red", "value": 30 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Timeout risk indicator (1 = queued & low throughput)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 12, "y": 55, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(api_db_pool_queued_requests{exported_job=~\"$service\"} > bool 0) * (sum(rate(api_http_server_duration_milliseconds_count{exported_job=~\"$service\"}[30s])) < bool 1)",
+          "legendFormat": "timeout risk"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

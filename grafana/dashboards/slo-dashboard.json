@@ -1,0 +1,144 @@
+{
+  "id": null,
+  "uid": "slo-api-dashboard",
+  "title": "SLO – API (Availability & Latency)",
+  "tags": ["slo", "error-budget", "burn-rate", "api"],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "version": 2,
+  "time": { "from": "now-6h", "to": "now" },
+
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": "Prometheus",
+        "refresh": 1,
+        "query": "label_values(api_http_server_duration_milliseconds_count, service_name)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "current": {
+          "selected": false,
+          "text": "api-fastify",
+          "value": "api-fastify"
+        }
+      }
+    ]
+  },
+
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "SLO Availability (30d) – Target 99.9%",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(api_http_server_duration_milliseconds_count{service_name=~\"$service\", http_status_code!~\"5..\"}[30d])) / clamp_min(sum(increase(api_http_server_duration_milliseconds_count{service_name=~\"$service\"}[30d])), 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 4
+        }
+      }
+    },
+
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Error Budget Remaining (Availability, 30d)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(api_http_server_duration_milliseconds_count{service_name=~\"$service\", http_status_code=~\"5..\"}[30d])) / clamp_min(sum(increase(api_http_server_duration_milliseconds_count{service_name=~\"$service\"}[30d])), 1)) / 0.001)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2
+        }
+      }
+    },
+
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "SLO Latency (30d) – 95% ≤ 1s",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 4, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(api_http_server_duration_milliseconds_bucket{service_name=~\"$service\", le=\"1000\"}[30d])) / clamp_min(sum(increase(api_http_server_duration_milliseconds_count{service_name=~\"$service\"}[30d])), 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2
+        }
+      }
+    },
+
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Error Budget Remaining (Latency, 30d)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 6, "y": 4, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((1 - (sum(increase(api_http_server_duration_milliseconds_bucket{service_name=~\"$service\", le=\"1000\"}[30d])) / clamp_min(sum(increase(api_http_server_duration_milliseconds_count{service_name=~\"$service\"}[30d])), 1))) / 0.05)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2
+        }
+      }
+    },
+
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Burn Rate (Availability, 1h)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(api_http_server_duration_milliseconds_count{service_name=~\"$service\", http_status_code=~\"5..\"}[1h])) / clamp_min(sum(rate(api_http_server_duration_milliseconds_count{service_name=~\"$service\"}[1h])), 1)) / 0.001"
+        }
+      ]
+    },
+
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Burn Rate (Latency, 1h)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 12, "w": 12, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(1 - (sum(rate(api_http_server_duration_milliseconds_bucket{service_name=~\"$service\", le=\"1000\"}[1h])) / clamp_min(sum(rate(api_http_server_duration_milliseconds_count{service_name=~\"$service\"}[1h])), 1))) / 0.05"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,226 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Node.js runtime observability usando OpenTelemetry → Collector → Prometheus. Métricas reales de Event Loop, Heap V8 y GC.",
+  "editable": true,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Event Loop Utilization",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "avg(api_nodejs_eventloop_utilization_ratio{service_name=\"$service\",job=~\"$job\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.7 },
+              { "color": "red", "value": 0.9 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Event Loop Delay P99 (s)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "max(api_nodejs_eventloop_delay_p99_seconds{service_name=\"$service\",job=~\"$job\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "decimals": 4 }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Heap Used (Total)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 4, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "sum(api_v8js_memory_heap_used_bytes{service_name=\"$service\",job=~\"$job\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "bytesIEC", "decimals": 2 }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Heap Usage % (Used / Limit)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 6, "y": 4, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "100 * sum(api_v8js_memory_heap_used_bytes{service_name=\"$service\",job=~\"$job\"}) / sum(api_v8js_memory_heap_limit_bytes{service_name=\"$service\",job=~\"$job\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 70 },
+              { "color": "red", "value": 85 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Old Space Used (bytes)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 8, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "api_v8js_memory_heap_used_bytes{service_name=\"$service\",job=~\"$job\",v8js_heap_space_name=\"old_space\"}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "bytesIEC", "decimals": 2 }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Old Space Usage %",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 6, "y": 8, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "100 * api_v8js_memory_heap_used_bytes{service_name=\"$service\",job=~\"$job\",v8js_heap_space_name=\"old_space\"} / api_v8js_memory_heap_limit_bytes{service_name=\"$service\",job=~\"$job\",v8js_heap_space_name=\"old_space\"}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 70 },
+              { "color": "red", "value": 90 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Heap Available (Total)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 12, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "sum(api_v8js_memory_heap_space_available_size_bytes{service_name=\"$service\",job=~\"$job\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "bytesIEC", "decimals": 2 }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "GC Major – seconds/sec",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 6, "y": 12, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "rate(api_v8js_gc_duration_seconds_sum{service_name=\"$service\",job=~\"$job\",v8js_gc_type=\"major\"}[5m])",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "decimals": 4 }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "GC Minor P95 (s)",
+      "datasource": "Prometheus",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 4 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(api_v8js_gc_duration_seconds_bucket{service_name=\"$service\",job=~\"$job\",v8js_gc_type=\"minor\"}[5m]))",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "decimals": 4 }
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": "Prometheus",
+        "query": "label_values(api_nodejs_eventloop_utilization_ratio, service_name)",
+        "current": {
+          "selected": false,
+          "text": "api-fastify",
+          "value": "api-fastify"
+        }
+      },
+      {
+        "name": "job",
+        "label": "Job",
+        "type": "query",
+        "datasource": "Prometheus",
+        "query": "label_values(api_nodejs_eventloop_utilization_ratio{service_name=\"$service\"}, job)",
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      }
+    ]
+  },
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "10s",
+  "schemaVersion": 38,
+  "title": "Node.js Runtime & Memory – OpenTelemetry",
+  "version": 1
+}
